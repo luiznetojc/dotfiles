@@ -100,6 +100,11 @@ ln -fs "$DOTFILES_DIR/.tmux.conf" "$HOME/.tmux.conf"
 mkdir -p "$HOME/.config"
 ln -fs "$DOTFILES_DIR/starship/starship.toml" "$HOME/.config/starship.toml"
 ln -fs "$DOTFILES_DIR/nvim" "$HOME/.config/nvim"
+# Ghostty: a pasta inteira (config + themes + ghost.png); local.conf fica fora do git
+if [ -d "$HOME/.config/ghostty" ] && [ ! -L "$HOME/.config/ghostty" ]; then
+  mv "$HOME/.config/ghostty" "$HOME/.config/ghostty_$(date +%Y%m%d%H%M%S)"
+fi
+ln -sfn "$DOTFILES_DIR/ghostty" "$HOME/.config/ghostty"
 
 mkdir -p "$HOME/.local/bin"
 chmod +x "$DOTFILES_DIR/scripts/app-install.sh"
