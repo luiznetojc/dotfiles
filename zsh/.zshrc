@@ -261,6 +261,11 @@ export LANG=en_US.UTF-8
 # =========================
 eval "$(starship init zsh)"
 
+# Linha em branco entre o comando digitado e a saída dele
+_blank_line_before_output() { print }
+autoload -Uz add-zsh-hook
+add-zsh-hook preexec _blank_line_before_output
+
 # Integração do iTerm só dentro do iTerm (Ghostty tem a própria)
 if [[ "$TERM_PROGRAM" == "iTerm.app" && -e "$HOME/.iterm2_shell_integration.zsh" ]]; then
   source "$HOME/.iterm2_shell_integration.zsh"

@@ -20,6 +20,8 @@ window-padding-y = 6
 window-padding-balance = true
 cursor-style = bar
 cursor-style-blink = false
+# Cursor desliza ao digitar/mover (shaders/cursor_smooth.glsl)
+custom-shader = shaders/cursor_smooth.glsl
 mouse-hide-while-typing = true
 unfocused-split-opacity = 0.85
 
@@ -37,6 +39,8 @@ background-image-repeat = false
 # ── Comportamento ─────────────────────────────────────────
 # ~25 MB de histórico por painel (sessões longas do Claude)
 scrollback-limit = 25000000
+# Rolagem: trackpad no padrão (já é o mais fino); roda do mouse 1 linha por clique (mais contínuo que 3)
+mouse-scroll-multiplier = precision:1,discrete:1
 copy-on-select = clipboard
 confirm-close-surface = true
 window-save-state = always
