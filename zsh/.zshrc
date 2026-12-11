@@ -1,196 +1,182 @@
 # =========================
 # PATHS
 # =========================
-export PATH="$HOME/.local/bin:$HOME/.codeium/windsurf/bin:$HOME/.dotnet/tools:$PATH"
+# -U: sem entradas duplicadas no PATH/fpath, mesmo que algo adicione de novo
+typeset -U path fpath
 
-alias path='echo -e ${PATH//:/\\n}'
+path=(
+  $HOME/.local/bin
+  $HOME/.antigravity-ide/antigravity-ide/bin
+  $HOME/.antigravity/antigravity/bin
+  $HOME/.codeium/windsurf/bin
+  /opt/homebrew/opt/libpq/bin
+  /opt/homebrew/bin
+  $path
+  $HOME/.dotnet/tools
+  $HOME/.lmstudio/bin
+)
+
+# Completions extras precisam estar no fpath ANTES do compinit (oh-my-zsh)
+fpath=($HOME/.zsh/completions $fpath)
+
+# Mostrar PATH em linhas (útil para debug)
+alias path='print -l $path'
 
 # =========================
 # OH MY ZSH
 # =========================
 export ZSH="$HOME/.oh-my-zsh"
-# Desativado porque o Starship cuida do prompt (evita sobreposição/lentidão)
-ZSH_THEME=""
+ZSH_THEME=""   # prompt é o Starship
 
+# Ordem importa: fzf-tab antes dos que embrulham widgets; syntax-highlighting por último
 plugins=(
   git
-  zsh-autosuggestions
-  zsh-completions
+  fzf
   fzf-tab
-  web-search
+  zsh-completions
   copypath
   copyfile
-  dirhistory
-  aliases
-  alias-finder
-  node
-  npm
+  zsh-autosuggestions
   zsh-syntax-highlighting
 )
 
 source $ZSH/oh-my-zsh.sh
-# =========================
-# PLUGINS (ARCH WAY)
-# =========================
 
 # =========================
 # COMPLETION CORE
 # =========================
-zstyle ':completion:*' menu no
+zstyle ':completion:*' menu no   # o menu é o fzf-tab
 zstyle ':completion:*' group-name ''
 zstyle ':completion:*' verbose yes
-zstyle ':completion:*:descriptions' format '[%d]'
-zstyle ':completion:*:messages' format '%d'
-zstyle ':completion:*:warnings' format 'Nenhuma correspondência: %d'
+zstyle ':completion:*:descriptions' format '[%d]'   # fzf-tab usa isso como nome do grupo (sem %F)
+zstyle ':completion:*:messages' format ' %F{purple} -- %d --%f'
+zstyle ':completion:*:warnings' format ' %F{red}-- no matches found --%f'
 zstyle ':completion:*' matcher-list 'm:{a-z}={A-Za-z}'
-zstyle ':completion:*' list-colors ${(s.:.)LS_COLORS}
 
 # =========================
-# FZF (ARCH)
+# FZF (carregado pelo plugin 'fzf' do oh-my-zsh)
 # =========================
-source /usr/share/fzf/key-bindings.zsh
-source /usr/share/fzf/completion.zsh
-
-fzf-cd-widget() {
-  local dir
-  dir=$(fd -t d . | fzf --preview 'eza --tree --level=2 {} || ls -la {}') && cd "$dir"
-}
-zle -N fzf-cd-widget
-bindkey '^[c' fzf-cd-widget
-
-export FZF_DEFAULT_OPTS='
-  --height 40%
-  --layout=reverse
-  --border
-  --preview-window=right:50%:wrap
-'
-export FZF_CTRL_R_OPTS='--preview "echo {}" --preview-window up:3:wrap'
+export FZF_DEFAULT_COMMAND='fd --type f --hidden --exclude .git'
+export FZF_DEFAULT_OPTS='--height 40% --layout=reverse --border'
+# Ctrl+T: arquivos, com preview
+export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+export FZF_CTRL_T_OPTS="--preview 'bat --style=numbers --color=always --line-range :200 {}'"
+# Alt+C: pastas, com preview em árvore
+export FZF_ALT_C_COMMAND='fd --type d --hidden --exclude .git'
+export FZF_ALT_C_OPTS="--preview 'eza --tree --level=2 --icons --color=always {}'"
+# Ctrl+R fica com o Atuin
 
 # =========================
-# FZF-TAB (PREVIEWS LATERAIS)
+# FZF-TAB (COMPLETION BONITA)
 # =========================
-zstyle ':fzf-tab:*' use-fzf-default-opts yes
 zstyle ':fzf-tab:*' switch-group ',' '.'
-zstyle ':fzf-tab:*' fzf-min-height 28
-zstyle ':fzf-tab:*' fzf-pad 4
-zstyle ':fzf-tab:*' fzf-flags --preview-window=right:60%:wrap --bind=ctrl-d:preview-page-down,ctrl-u:preview-page-up
-
-# 1. Preview de comandos em geral (o que cada comando/script/alias/função faz)
-zstyle ':fzf-tab:complete:-command-:*' fzf-preview '
-  cmd="$word"
-  if alias "$cmd" >/dev/null 2>&1; then
-    echo -e "\033[1;36m=== ALIAS ===\033[0m"
-    alias "$cmd"
-  elif (( $+functions[$cmd] )); then
-    echo -e "\033[1;36m=== FUNÇÃO SHELL ===\033[0m"
-    functions "$cmd" | head -n 35
-  elif tldr -L en --color always "$cmd" 2>/dev/null; then
-    :
-  elif whatis "$cmd" >/dev/null 2>&1; then
-    echo -e "\033[1;36m=== MANUAL ===\033[0m"
-    whatis "$cmd" 2>/dev/null
-    echo ""
-    man "$cmd" 2>/dev/null | col -b | head -n 35
-  elif "$cmd" --help >/dev/null 2>&1; then
-    echo -e "\033[1;36m=== AJUDA (--help) ===\033[0m"
-    "$cmd" --help 2>&1 | head -n 35
-  else
-    echo -e "\033[1;33mComando:\033[0m $cmd"
-    type -a "$cmd" 2>/dev/null
+zstyle ':fzf-tab:complete:*' fzf-preview '
+  if [ -d $realpath ]; then
+    eza --tree --level=2 --icons --color=always $realpath
+  elif [ -f $realpath ]; then
+    bat --style=numbers --color=always --line-range :200 $realpath
   fi
 '
-
-# 2. Preview de arquivos, diretórios e descrições de opções
-zstyle ':fzf-tab:complete:*:*' fzf-preview '
-  if [[ -n "$realpath" && -d "$realpath" ]]; then
-    eza --tree --level=2 --icons "$realpath" 2>/dev/null || ls -la "$realpath"
-  elif [[ -n "$realpath" && -f "$realpath" ]]; then
-    bat --style=numbers --color=always "$realpath" 2>/dev/null | head -200
-  elif [[ -n "$desc" ]]; then
-    echo -e "\033[1;34m=== DESCRIÇÃO ===\033[0m\n$desc"
-  fi
-'
-
-# 3. Previews úteis para comandos específicos
-zstyle ':fzf-tab:complete:systemctl-*:*' fzf-preview 'SYSTEMD_COLORS=1 systemctl status "$word" 2>/dev/null'
-zstyle ':fzf-tab:complete:git-(checkout|switch):*' fzf-preview 'git log --color=always -n 5 "$word" 2>/dev/null'
-zstyle ':fzf-tab:complete:(-parameter-|-brace-parameter-|-export-):*' fzf-preview 'echo ${(P)word}'
-zstyle ':fzf-tab:complete:(kill|pkill):*' fzf-preview '[[ $group == "[process ID]" ]] && ps -p "$word" -o pid,user,%cpu,%mem,start,command 2>/dev/null'
+# Ajuda no TAB: painel com tldr/man do comando, subcomando ou flag selecionada
+_ftb_help="zsh ${${(%):-%x}:A:h}/ftb-help.zsh"
+zstyle ':fzf-tab:complete:-command-:*' fzf-preview "$_ftb_help cmd \$word"              # gi<TAB>
+zstyle ':fzf-tab:complete:*:argument-1' fzf-preview "$_ftb_help sub \$word \${words[@]}"  # git <TAB>
+zstyle ':fzf-tab:complete:*:options' fzf-preview "$_ftb_help flag \$word \${words[@]}"   # ls --<TAB>
+# Variáveis ($PA<TAB>) e processos (kill <TAB>)
+zstyle ':fzf-tab:complete:(-parameter-|-brace-parameter-|export|unset):*' fzf-preview 'echo ${(P)word}'
+zstyle ':fzf-tab:complete:(kill|ps):argument-rest' fzf-preview '[[ $group == "[process ID]" ]] && ps -p $word -o command= -ww'
+zstyle ':completion:*:*:*:*:processes' command 'ps -u $USER -o pid,user,comm -w -w'
+# Tamanho do painel de preview
+zstyle ':fzf-tab:*' fzf-min-height 20
+# Linha em branco entre o prompt e a lista, borda arredondada e preview à direita
+zstyle ':fzf-tab:*' fzf-flags --margin=1,0,0,0 --border=rounded --preview-window=right:55%:wrap
+zstyle ':fzf-tab:*' prefix ''   # tira o '·' antes de cada item
 
 # =========================
-# AUTOSUGGEST / HISTORY
+# AUTOSUGGESTIONS / ATUIN / THEFUCK / ZOXIDE
 # =========================
-ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE="fg=#666"
+ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE="fg=#666"   # → aceita a sugestão (padrão do plugin)
 
-command -v atuin >/dev/null && eval "$(atuin init zsh)"
-command -v thefuck >/dev/null && eval "$(thefuck --alias)"
+[ -f ~/.atuin-init.zsh ] && source ~/.atuin-init.zsh
+[ -f ~/.thefuck-init.zsh ] && source ~/.thefuck-init.zsh
+[ -f ~/.zoxide-init.zsh ] && source ~/.zoxide-init.zsh   # define z e zi
+alias zz='zi'
 
-bindkey '^[[C' autosuggest-accept
-
+# Seta ↑/↓ busca histórico pelo prefixo digitado
 autoload -U up-line-or-beginning-search down-line-or-beginning-search
 zle -N up-line-or-beginning-search
 zle -N down-line-or-beginning-search
 bindkey '^[[A' up-line-or-beginning-search
 bindkey '^[[B' down-line-or-beginning-search
 
-# =========================
-# ZOXIDE
-# =========================
-command -v zoxide >/dev/null && eval "$(zoxide init zsh)"
-
-z() { __zoxide_z "$@"; }
-zz() { __zoxide_zi "$@"; }
+# Option+←/→ pula palavra
+bindkey '^[[1;3D' backward-word
+bindkey '^[[1;3C' forward-word
 
 # =========================
-# HISTORY
+# HISTORY / OPÇÕES
 # =========================
 HISTSIZE=100000
 SAVEHIST=100000
 HISTFILE=$HOME/.zsh_history
 
 setopt SHARE_HISTORY
+setopt EXTENDED_HISTORY
 setopt HIST_IGNORE_ALL_DUPS
 setopt HIST_REDUCE_BLANKS
-setopt INC_APPEND_HISTORY
 setopt HIST_IGNORE_SPACE
+setopt HIST_VERIFY        # !! e afins mostram o comando antes de rodar
+setopt AUTO_CD            # digitar só o nome da pasta entra nela
 
 # =========================
 # ALIASES
 # =========================
-command -v eza >/dev/null && alias ls="eza --icons"
-alias ll="eza -lh"
-alias la="eza -a"
-alias lla="eza -lah"
-
-command -v bat >/dev/null && alias cat="bat"
-
+alias ls="eza --icons --group-directories-first"
+alias ll="eza -lh --icons --group-directories-first --git"
+alias la="eza -a --icons --group-directories-first"
+alias lla="eza -lah --icons --group-directories-first --git"
+alias cat="bat --paging=never"
 alias ..="cd .."
 alias ...="cd ../.."
 alias ....="cd ../../.."
-
-alias reload="source ~/.zshrc"
+alias reload="exec zsh"
 
 alias cp='cp -iv'
 alias mv='mv -iv'
 alias rm='rm -iv'
 
-# Instalador de apps standalone (.tar.gz, .zip, .AppImage)
-alias inst="app-install"
-alias instalar="app-install"
+alias ff="fzf"
+alias fedit='${EDITOR:-nvim} "$(fd --type f | fzf)"'
 
-# tldr em inglês
+# Matar processo escolhendo no fzf (SIGTERM; use `fkill -9` para forçar)
+fkill() {
+  local pids
+  pids=$(ps -eo pid,user,%cpu,%mem,command | sed 1d | fzf -m --header='Tab: marcar vários' | awk '{print $1}')
+  [ -n "$pids" ] && echo "$pids" | xargs kill "${@:--TERM}"
+}
+
+# cd em qualquer subpasta via fzf
+fcd() {
+  local dir
+  dir=$(fd --type d --hidden --exclude .git | fzf --preview 'eza --tree --level=2 --icons --color=always {}') && cd "$dir"
+}
+
 alias tldr="tldr -L en"
 
-# =========================
-# FZF POWER
-# =========================
-alias ff="fzf"
-alias fkill="ps aux | fzf | awk '{print \$2}' | xargs kill -9"
-alias fcd="cd \$(fd -t d . | fzf)"
-alias fedit='${EDITOR:-nvim} "$(fd . | fzf)"'
+# Clipboard: mesmo nome no Mac e no Linux (Wayland)
+if [[ "$OSTYPE" == darwin* ]]; then
+  alias copy='pbcopy' paste='pbpaste'
+elif command -v wl-copy >/dev/null; then
+  alias copy='wl-copy' paste='wl-paste'
+fi
+
+# Instalador de apps (.tar/.zip/.AppImage) — só Linux, ver scripts/app-install.sh
+if command -v app-install >/dev/null; then
+  alias inst="app-install" instalar="app-install"
+fi
 
 # =========================
-# GIT
+# GIT / DOCKER / K8S HELPERS
 # =========================
 alias g='git'
 alias gst='git status -sb'
@@ -201,83 +187,92 @@ alias gcb='git checkout -b'
 alias gp='git push'
 alias gl='git log --oneline --graph --decorate --all'
 
-alias copy='wl-copy'
-alias paste='wl-paste'
 gcof() {
   local branch
   branch=$(git branch --all | sed "s/^[* ] //g" | fzf) || return
   git checkout "$(echo "$branch" | sed "s#remotes/[^/]*/##")"
 }
 
+alias d='docker'
+alias dps='docker ps'
+alias dpsa='docker ps -a'
+alias di='docker images'
+alias dlogs='docker logs -f'
+alias dstopall='docker stop $(docker ps -q)'
+
+alias k='kubectl'
+alias kgp='kubectl get pods'
+alias kgs='kubectl get svc'
+alias kga='kubectl get all'
+alias kctx='kubectl config get-contexts'
+alias kusethis='kubectl config use-context'
+
 # =========================
 # FUNCTIONS
 # =========================
-mkcd() {
-  mkdir -p "$1" && cd "$1"
-}
+mkcd() { mkdir -p "$1" && cd "$1"; }
 
 cproj() {
   local root
-  root=$(git rev-parse --show-toplevel 2>/dev/null) || return
+  root=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "Not a git repo"; return 1; }
   cd "$root"
 }
 
 frg() {
   local file
-  file=$(rg --files | fzf --preview 'bat --color=always {} | head -200') || return
+  file=$(rg --files | fzf --preview 'bat --style=numbers --color=always --line-range :200 {}') || return
   ${EDITOR:-nvim} "$file"
 }
 
 # =========================
-# NVM (lazy load se existir)
+# COMPLETIONS EXTRAS
 # =========================
-export NVM_DIR="$HOME/.nvm"
-if [ -d "$NVM_DIR" ]; then
-  lazy_load_nvm() {
-    unset -f nvm node npm npx
-    [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
-  }
-  nvm() { lazy_load_nvm; nvm "$@"; }
-  node() { lazy_load_nvm; node "$@"; }
-  npm() { lazy_load_nvm; npm "$@"; }
-  npx() { lazy_load_nvm; npx "$@"; }
-fi
+# Angular CLI: gere uma vez com `ng completion script > ~/.ng-completion.sh`
+[ -f "$HOME/.ng-completion.sh" ] && source "$HOME/.ng-completion.sh"
+
+# Google Cloud SDK
+[ -f "$HOME/google-cloud-sdk/path.zsh.inc" ] && source "$HOME/google-cloud-sdk/path.zsh.inc"
+[ -f "$HOME/google-cloud-sdk/completion.zsh.inc" ] && source "$HOME/google-cloud-sdk/completion.zsh.inc"
 
 # =========================
-# EDITOR / LANG
+# NVM (LAZY LOAD)
+# =========================
+export NVM_DIR="$HOME/.nvm"
+
+lazy_load_nvm() {
+  unset -f nvm node npm npx
+  [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+  [ -s "$NVM_DIR/bash_completion" ] && . "$NVM_DIR/bash_completion"
+}
+nvm() { lazy_load_nvm; nvm "$@"; }
+node() { lazy_load_nvm; node "$@"; }
+npm() { lazy_load_nvm; npm "$@"; }
+npx() { lazy_load_nvm; npx "$@"; }
+
+# =========================
+# EDITOR / IDIOMA
 # =========================
 export EDITOR="nvim"
 export VISUAL="nvim"
-export LANG=pt_BR.UTF-8
-export LC_ALL=pt_BR.UTF-8
-
-if [ -e /home/luiz/.nix-profile/etc/profile.d/nix.sh ]; then
-  . /home/luiz/.nix-profile/etc/profile.d/nix.sh
-fi
+export LANG=en_US.UTF-8
 
 # =========================
-# GITHUB TOKEN (via gh CLI)
-# =========================
-if command -v gh >/dev/null 2>&1; then
-  export WTF_GITHUB_TOKEN="${WTF_GITHUB_TOKEN:-$(gh auth token 2>/dev/null)}"
-  export GITHUB_TOKEN="${GITHUB_TOKEN:-$WTF_GITHUB_TOKEN}"
-fi
-
-# =========================
-# PROMPT & GREETING
+# PROMPT / TERMINAL
 # =========================
 eval "$(starship init zsh)"
 
-# Executa wtfutil na abertura do terminal interativo (se for um TTY real)
-if [[ -t 0 ]] && [[ -t 1 ]] && [[ -o interactive ]] && [[ -n "$TERM" ]] && [[ "$TERM" != "dumb" ]] && [[ -z "$WTF_RAN" ]]; then
-  export WTF_RAN=1
-  if command -v wtfutil >/dev/null; then
-    wtfutil
-    clear
-  fi
+# Integração do iTerm só dentro do iTerm (Ghostty tem a própria)
+if [[ "$TERM_PROGRAM" == "iTerm.app" && -e "$HOME/.iterm2_shell_integration.zsh" ]]; then
+  source "$HOME/.iterm2_shell_integration.zsh"
 fi
 
-# Executa fastfetch na abertura de terminais interativos
-if [[ -o interactive ]] && command -v fastfetch >/dev/null; then
-  fastfetch
+# =========================
+# PROTON PASS SSH AGENT (cofre "SSH Keys")
+# =========================
+export PROTON_PASS_SSH_SOCK="$HOME/.ssh/proton-pass-agent.sock"
+if command -v pass-cli >/dev/null 2>&1; then
+  if [ ! -S "$PROTON_PASS_SSH_SOCK" ]; then
+    pass-cli ssh-agent daemon start --vault-name "SSH Keys" --socket-path "$PROTON_PASS_SSH_SOCK" >/dev/null 2>&1 || true
+  fi
+  [ -S "$PROTON_PASS_SSH_SOCK" ] && export SSH_AUTH_SOCK="$PROTON_PASS_SSH_SOCK"
 fi

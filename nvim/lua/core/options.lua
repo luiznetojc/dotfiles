@@ -1,5 +1,8 @@
 local opt = vim.opt
 
+-- Disable builtin EditorConfig plugin because this Neovim runtime is missing the `editorconfig` Lua module.
+vim.g.editorconfig = false
+
 opt.number = true
 opt.relativenumber = true
 opt.mouse = "a"
